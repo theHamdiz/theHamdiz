@@ -1,0 +1,38 @@
+name: Tide
+
+# Draws the year of contributions again, once a week.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency: tide
+
+jobs:
+  draw:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Draw
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LOGIN: ${{ github.repository_owner }}
+        run: |
+          gh api graphql -f login="$LOGIN" -f query='query($login: String!) {
+            user(login: $login) { contributionsCollection { contributionCalendar {
+              totalContributions weeks { contributionDays { date contributionCount } } } } }
+          }' > "$RUNNER_TEMP/calendar.json"
+          python3 tools/draw.py "$RUNNER_TEMP/calendar.json"
+      - name: Commit
+        run: |
+          git add art
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Draw this week's tide"
+          git push
